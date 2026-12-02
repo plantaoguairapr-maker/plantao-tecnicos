@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calendário de Plantão</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
+        body { background: #f0f4f8; padding: 20px; max-width: 1000px; margin: 0 auto; }
+        h1 { color: #1a365d; text-align: center; margin-bottom: 20px; }
+        .card { background: white; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+        input, button { padding: 10px 14px; border-radius: 5px; border: 1px solid #ccc; font-size: 1rem; }
+        button { background: #2563eb; color: white; border: none; cursor: pointer; font-weight: bold; margin: 2px; }
+        button:hover { background: #1d4ed8; }
+        button.danger { background: #ef4444; }
+        
+        .tech-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+        .tech-tag { background: #e2e8f0; padding: 6px 12px; border-radius: 20px; display: flex; gap: 6px; align-items: center; }
+        .tech-tag button { padding: 2px 6px; font-size: 0.8rem; background: #94a3b8; }
+        
+        .calendar-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+        .day-header { text-align: center; font-weight: bold; padding: 8px; color: #475569; font-size: 0.9rem; }
+        .day { min-height: 70px; background: #f8fafc; border-radius: 5px; padding: 5px; cursor: pointer; border: 1px solid #e2e8f0; }
+        .day:hover { background: #e0f2fe; }
+        .day.empty { background: transparent; border: none; cursor: default; }
+        .day-num { font-weight: bold; font-size: 0.9rem; margin-bottom: 3px; }
+        .shift-name { font-size: 0.75rem; background: #bfdbfe; color: #1e40af; padding: 2px 4px; border-radius: 3px; }
+        .today { border: 2px solid #f59e0b; background: #fffbeb; }
+        
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; }
+        .modal.active { display: flex; }
+        .modal-content { background: white; padding: 25px; border-radius: 8px; max-width: 320px; width: 90%; }
+        select { width: 100%; padding: 8px; margin: 10px 0; border-radius: 5px; border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+
+<h1>📅 Calendário de Plantão — Técnicos</h1>
+
+<!-- Técnicos -->
+<div class="card">
+    <h3>👷 Técnicos</h3>
+    <input type="text" id="techInput" placeholder="Digite o nome do técnico...">
+    <button onclick="addTech()">Adicionar</button>
+    <div class="tech-list" id="techList"></div>
+</div>
+
+<!-- Calendário -->
+<div class="card">
+    <div class="calendar-nav">
+        <button onclick="changeMonth(-1)">◀</button>
+        <h3 id="mesAno"></h3>
+        <button onclick="changeMonth(1)">▶</button>
+    </div>
+    <div class="calendar-grid">
+        <div class="day-header">Dom</div>
+        <div class="day-header">Seg</div>
+        <div class="day-header">Ter</div>
+        <div class="day-header">Qua</div>
+        <div class="day-header">Qui</div>
+        <div class="day-header">Sex</div>
+        <div class="day-header">Sáb</div>
+    </div>
+    <div class="calendar-grid" id="calendario"></div>
+</div>
+
+<!-- Modal -->
+<div class="modal" id="modal">
+    <div class="modal-content">
+        <h4 id="diaSelecionado"></h4>
+        <select id="techSelect">
+            <option value="">— Nenhum plantão —</option>
+        </select>
+        <br><br>
+        <button onclick="salvarPlantao()">Salvar</button>
+        <button class="danger" onclick="fecharModal()">Cancelar</button>
+    </div>
+</div>
+
+<script>
+let tecnicos = JSON.parse(localStorage.getItem('tecnicos')) || [];
+let plantoes = JSON.parse(localStorage.getItem('plantoes')) || {};
+let dataAtual = new Date();
+let dataSelecionada = null;
+
+const nomesMes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+iniciar();
+
+function iniciar() {
+    listarTecnicos();
+    desenharCalendario();
+}
+
+function addTech() {
+    const nome = document.getElementById('techInput').value.trim();
+    if (nome && !tecnicos.includes(nome)) {
+        tecnicos.push(nome);
+        salvarDados();
+        listarTecnicos();
+        atualizarSelect();
+    }
+    document.getElementById('techInput').value = '';
+}
+
+function removerTech(nome) {
+    tecnicos = tecnicos.filter(t => t !== nome);
+    salvarDados();
+    listarTecnicos();
+    atualizarSelect();
+}
+
+function listarTecnicos() {
+    const lista = document.getElementById('techList');
+    lista.innerHTML = tecnicos.map(t => `
+        <span class="tech-tag">${t} <button onclick="removerTech('${t.replace(/'/g,"\\'")}')">×</button></span>
+    `).join('');
+}
+
+function atualizarSelect() {
+    const sel = document.getElementById('techSelect');
+    sel.innerHTML = '<option value="">— Nenhum plantão —</option>' +
+        tecnicos.map(t => `<option value="${t}">${t}</option>`).join('');
+}
+
+function changeMonth(delta) {
+    dataAtual.setMonth(dataAtual.getMonth() + delta);
+    desenharCalendario();
+}
+
+function desenharCalendario() {
+    const ano = dataAtual.getFullYear();
+    const mes = dataAtual.getMonth();
+    document.getElementById('mesAno').textContent = `${nomesMes[mes]} ${ano}`;
+    
+    const primeiroDia = new Date(ano, mes, 1).getDay();
+    const totalDias = new Date(ano, mes + 1, 0).getDate();
+    const hoje = new Date();
+    
+    let html = '';
+    for (let i = 0; i < primeiroDia; i++) html += '<div class="day empty"></div>';
+    
+    for (let dia = 1; dia <= totalDias; dia++) {
+        const chave = `${ano}-${String(mes+1).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
+        const tech = plantoes[chave];
+        const eHoje = hoje.getDate() === dia && hoje.getMonth() === mes && hoje.getFullYear() === ano;
+        
+        html += `
+            <div class="day ${eHoje ? 'today' : ''}" onclick="abrirModal('${chave}', ${dia})">
+                <div class="day-num">${dia}</div>
+                ${tech ? `<div class="shift-name">${tech}</div>` : ''}
+            </div>
+        `;
+    }
+    document.getElementById('calendario').innerHTML = html;
+}
+
+function abrirModal(chave, dia) {
+    dataSelecionada = chave;
+    const mes = nomesMes[dataAtual.getMonth()];
+    document.getElementById('diaSelecionado').textContent = `${dia} de ${mes}`;
+    document.getElementById('techSelect').value = plantoes[chave] || '';
+    document.getElementById('modal').classList.add('active');
+}
+
+function fecharModal() {
+    document.getElementById('modal').classList.remove('active');
+    dataSelecionada = null;
+}
+
+function salvarPlantao() {
+    const tech = document.getElementById('techSelect').value;
+    if (tech) plantoes[dataSelecionada] = tech;
+    else delete plantoes[dataSelecionada];
+    salvarDados();
+    desenharCalendario();
+    fecharModal();
+}
+
+function salvarDados() {
+    localStorage.setItem('tecnicos', JSON.stringify(tecnicos));
+    localStorage.setItem('plantoes', JSON.stringify(plantoes));
+}
+
+document.getElementById('modal').addEventListener('click', e => {
+    if (e.target.id === 'modal') fecharModal();
+});
+</script>
+</body>
+</html>
